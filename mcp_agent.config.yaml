@@ -1,6 +1,6 @@
 $schema: ./schema/mcp-agent.config.schema.json
 anthropic: null
-default_search_server: filesystem
+default_search_server: tavily
 document_segmentation:
   enabled: false
   size_threshold_chars: 50000
@@ -38,6 +38,13 @@ mcp:
       # command: node
       env:
         BRAVE_API_KEY: ''
+    tavily:
+      args:
+      - -y
+      - 'tavily-mcp'
+      command: npx
+      env:
+        TAVILY_API_KEY: ''
     filesystem:
       # macos and linux should use this
       # Note: "No valid root directories" warning is harmless - connection still works
@@ -110,9 +117,9 @@ llm_provider: "openai"  # 设置为 "google", "anthropic", 或 "openai"
 #openrouter can be used here and openai professional key
 openai:
   base_max_tokens: 40000
-  default_model: "google/gemini-3-flash-preview"
-  planning_model: "google/gemini-3-flash-preview"
-  implementation_model: "google/gemini-3-flash-preview"
+  default_model: "minimaxai/minimax-m2.5"
+  planning_model: "minimaxai/minimax-m2.5"
+  implementation_model: "minimaxai/minimax-m2.5"
   reasoning_effort: low  # Only for thinking models
   max_tokens_policy: adaptive
   retry_max_tokens: 32768
@@ -121,9 +128,9 @@ openai:
 # default_model is used by mcp_agent for planning/analysis phases
 # implementation_model is used by code_implementation_workflow for code generation
 google:
-  default_model: "gemini-3-pro-preview"
-  planning_model: "gemini-3-pro-preview"
-  implementation_model: "gemini-2.5-flash"
+  default_model: "gemini-3-flash" #"gemini-3-pro-preview"
+  planning_model: "gemini-3-flash" # "gemini-3-pro-preview"
+  implementation_model: "gemini-3-flash" # "gemini-2.5-flash"
 
 anthropic:
   default_model: "claude-sonnet-4.5"
@@ -132,3 +139,8 @@ anthropic:
 
 
 planning_mode: traditional
+
+performance:
+  max_concurrency: 2
+  rate_limit_delay_seconds: 1.8  # Adjust based on RPM (40 / RPM)
+  disable_parallel_execution: false # If true, fans out fanned-in agents (Sequential instead of ParallelLLM)

@@ -689,7 +689,12 @@ llm_provider: "google"
 Configure web search in `mcp_agent.config.yaml`:
 
 ```yaml
-# For Brave Search (default) — set in brave.env section (line ~28)
+# For Tavily Search (default) — set in tavily section
+tavily:
+  env:
+    TAVILY_API_KEY: "your_tavily_api_key_here"
+
+# For Brave Search (alternative) — set in brave section
 brave:
   env:
     BRAVE_API_KEY: "your_brave_api_key_here"
@@ -717,6 +722,7 @@ If you're using Windows, you may need to configure MCP servers manually in `mcp_
 
 ```bash
 # 1. Install MCP servers globally
+npm i -g tavily-mcp
 npm i -g @modelcontextprotocol/server-brave-search
 npm i -g @modelcontextprotocol/server-filesystem
 
@@ -729,6 +735,9 @@ Then update your `mcp_agent.config.yaml` to use absolute paths:
 ```yaml
 mcp:
   servers:
+    tavily:
+      command: "node"
+      args: ["C:/Program Files/nodejs/node_modules/tavily-mcp/dist/index.js"]
     brave:
       command: "node"
       args: ["C:/Program Files/nodejs/node_modules/@modelcontextprotocol/server-brave-search/dist/index.js"]
@@ -748,17 +757,25 @@ DeepCode supports multiple search servers for web search functionality. You can 
 
 ```yaml
 # Default search server configuration
-# Options: "brave" or "bocha-mcp"
-default_search_server: "brave"
+# Options: "tavily", "brave" or "bocha-mcp"
+default_search_server: "tavily"
 ```
 
 **Available Options:**
-- **🔍 Brave Search** (`"brave"`): Default option with high-quality search results. Requires `BRAVE_API_KEY`. Recommended for most users.
+- **🔍 Tavily Search** (`"tavily"`): Default option optimized for AI agents. Requires `TAVILY_API_KEY`. Recommended for most users.
+- **🔍 Brave Search** (`"brave"`): Alternative option with high-quality search results. Requires `BRAVE_API_KEY`.
 - **🌐 Bocha-MCP** (`"bocha-mcp"`): Alternative search server. Requires `BOCHA_API_KEY`. Uses local Python server implementation.
 
 **Full MCP server configuration in mcp_agent.config.yaml:**
 ```yaml
-# For Brave Search (default) - around line 28
+# For Tavily Search (default)
+tavily:
+  command: "npx"
+  args: ["-y", "tavily-mcp"]
+  env:
+    TAVILY_API_KEY: "your_tavily_api_key_here"
+
+# For Brave Search (alternative)
 brave:
   command: "npx"
   args: ["-y", "@modelcontextprotocol/server-brave-search"]

@@ -58,6 +58,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # Pre-install npx MCP server packages (avoid download at runtime)
 RUN npx -y @modelcontextprotocol/server-brave-search --help 2>/dev/null || true && \
+    npx -y tavily-mcp --help 2>/dev/null || true && \
     npx -y @modelcontextprotocol/server-filesystem --help 2>/dev/null || true
 
 # Copy project source code

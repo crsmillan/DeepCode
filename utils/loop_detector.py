@@ -21,15 +21,15 @@ class LoopDetector:
     - Force stop after consecutive errors
     """
     
-    def __init__(self, max_repeats: int = 5, timeout_seconds: int = 300, 
-                 stall_threshold: int = 180, max_errors: int = 10):
+    def __init__(self, max_repeats: int = 5, timeout_seconds: int = 600, 
+                 stall_threshold: int = 900, max_errors: int = 10):
         """
         Initialize loop detector.
         
         Args:
             max_repeats: Maximum consecutive calls to same tool before flagging
             timeout_seconds: Maximum time per file/operation (5 minutes default)
-            stall_threshold: Maximum time without progress (3 minutes default)
+            stall_threshold: Maximum time without progress (15 minutes default)
             max_errors: Maximum consecutive errors before force stop
         """
         self.max_repeats = max_repeats

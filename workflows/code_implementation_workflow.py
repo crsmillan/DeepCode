@@ -32,7 +32,8 @@ from prompts.code_prompts import (
 from workflows.agents import CodeImplementationAgent
 from workflows.agents.memory_agent_concise import ConciseMemoryAgent
 from config.mcp_tool_definitions import get_mcp_tools
-from utils.llm_utils import get_preferred_llm_class, get_default_models, load_api_config
+from utils.llm_utils import get_preferred_llm_class, get_default_models, load_api_config, get_performance_config
+from utils.llm_throttle import get_throttle
 from utils.loop_detector import LoopDetector, ProgressTracker
 # DialogueLogger removed - no longer needed
 
@@ -381,10 +382,17 @@ Requirements:
 
             # Round logging removed
 
-            # Call LLM
-            response = await self._call_llm_with_tools(
-                client, client_type, current_system_message, messages, tools
+            # Call LLM with performance-aware throttling
+            perf_config = get_performance_config(self.main_config_path)
+            throttle = get_throttle(
+                max_concurrency=perf_config["max_concurrency"],
+                delay=perf_config["rate_limit_delay_seconds"],
             )
+            
+            async with throttle:
+                response = await self._call_llm_with_tools(
+                    client, client_type, current_system_message, messages, tools
+                )
 
             response_content = response.get("content", "").strip()
             if not response_content:

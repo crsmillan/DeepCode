@@ -102,7 +102,7 @@ class RequirementAnalysisPlugin(InteractionPlugin):
                     "skip": "Skip and Continue",
                 },
                 required=False,
-                timeout_seconds=300,  # 5 minutes
+                timeout_seconds=500,  # 8 minutes
             )
         except Exception as e:
             self.logger.error(f"Failed to generate questions: {e}")
@@ -128,7 +128,7 @@ class RequirementAnalysisPlugin(InteractionPlugin):
                     "skip": "Skip",
                 },
                 required=False,
-                timeout_seconds=300,
+                timeout_seconds=500,
             )
 
     async def process_response(

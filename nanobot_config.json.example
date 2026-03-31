@@ -40,7 +40,7 @@
   "tools": {
     "web": {
       "search": {
-        "apiKey": "your_brave_search_api_key",
+        "apiKey": "your_brave_or_tavily_search_api_key",
         "maxResults": 5
       }
     },

@@ -435,3 +435,41 @@ def get_adaptive_prompts(use_segmentation: bool) -> Dict[str, str]:
             "algorithm_analysis": PAPER_ALGORITHM_ANALYSIS_PROMPT_TRADITIONAL,
             "code_planning": CODE_PLANNING_PROMPT_TRADITIONAL,
         }
+
+
+def get_performance_config(
+    config_path: str = "mcp_agent.config.yaml",
+) -> Dict[str, Any]:
+    """
+    Get performance and LLM rate limiting configuration from config file.
+
+    Args:
+        config_path: Path to the main configuration file
+
+    Returns:
+        Dict containing performance configuration with default values
+    """
+    try:
+        if os.path.exists(config_path):
+            with open(config_path, "r", encoding="utf-8") as f:
+                config = yaml.safe_load(f)
+
+            perf_config = config.get("performance", {})
+            return {
+                "max_concurrency": perf_config.get("max_concurrency", 2),
+                "rate_limit_delay_seconds": perf_config.get("rate_limit_delay_seconds", 1.5),
+                "disable_parallel_execution": perf_config.get("disable_parallel_execution", False),
+            }
+        else:
+            return {
+                "max_concurrency": 2,
+                "rate_limit_delay_seconds": 1.5,
+                "disable_parallel_execution": False,
+            }
+    except Exception as e:
+        print(f"⚠️ Error reading performance config: {e}")
+        return {
+            "max_concurrency": 2,
+            "rate_limit_delay_seconds": 1.5,
+            "disable_parallel_execution": False,
+        }

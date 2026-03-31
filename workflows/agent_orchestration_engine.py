@@ -57,7 +57,9 @@ from utils.llm_utils import (
     get_adaptive_agent_config,
     get_adaptive_prompts,
     get_token_limits,
+    get_performance_config,
 )
+from utils.llm_throttle import get_throttle
 from workflows.agents.document_segmentation_agent import prepare_document_segments
 from workflows.agents.requirement_analysis_agent import RequirementAnalysisAgent
 
@@ -259,23 +261,23 @@ def get_default_search_server(config_path: str = "mcp_agent.config.yaml"):
         config_path: Path to the main configuration file
 
     Returns:
-        str: The default search server name ("brave" or "bocha-mcp")
+        str: The default search server name ("tavily", "brave", or "bocha-mcp")
     """
     try:
         if os.path.exists(config_path):
             with open(config_path, "r", encoding="utf-8") as f:
                 config = yaml.safe_load(f)
 
-            default_server = config.get("default_search_server", "brave")
+            default_server = config.get("default_search_server", "tavily")
             print(f"🔍 Using search server: {default_server}")
             return default_server
         else:
-            print(f"⚠️ Config file {config_path} not found, using default: brave")
-            return "brave"
+            print(f"⚠️ Config file {config_path} not found, using default: tavily")
+            return "tavily"
     except Exception as e:
         print(f"⚠️ Error reading config file {config_path}: {e}")
-        print("🔍 Falling back to default search server: brave")
-        return "brave"
+        print("🔍 Falling back to default search server: tavily")
+        return "tavily"
 
 
 def get_search_server_names(
@@ -427,10 +429,18 @@ async def run_research_analyzer(prompt_text: str, logger) -> str:
                 f"🔄 Making LLM request with params: maxTokens={analysis_params.maxTokens}, temperature={analysis_params.temperature}"
             )
 
+            # Call LLM with performance-aware throttling
+            perf_config = get_performance_config()
+            throttle = get_throttle(
+                max_concurrency=perf_config["max_concurrency"],
+                delay=perf_config["rate_limit_delay_seconds"],
+            )
+
             try:
-                raw_result = await analyzer.generate_str(
-                    message=prompt_text, request_params=analysis_params
-                )
+                async with throttle:
+                    raw_result = await analyzer.generate_str(
+                        message=prompt_text, request_params=analysis_params
+                    )
 
                 print("✅ LLM request completed")
                 print(f"Raw result type: {type(raw_result)}")
@@ -613,9 +623,17 @@ Target filename: {next_id}.md (after conversion){context}
 
 Use the appropriate tool to complete this task."""
 
-                result = await processor.generate_str(
-                    message=message, request_params=processor_params
+                # Call LLM with performance-aware throttling
+                perf_config = get_performance_config()
+                throttle = get_throttle(
+                    max_concurrency=perf_config["max_concurrency"],
+                    delay=perf_config["rate_limit_delay_seconds"],
                 )
+
+                async with throttle:
+                    result = await processor.generate_str(
+                        message=message, request_params=processor_params
+                    )
 
         return result
 
@@ -705,6 +723,13 @@ async def run_code_analyzer(
 
     print(f"   Agent configurations: {agent_config}")
 
+    # Load performance config
+    perf_config = get_performance_config()
+    throttle = get_throttle(
+        max_concurrency=perf_config["max_concurrency"],
+        delay=perf_config["rate_limit_delay_seconds"],
+    )
+
     concept_analysis_agent = Agent(
         name="ConceptAnalysisAgent",
         instruction=prompts["concept_analysis"],
@@ -721,11 +746,14 @@ async def run_code_analyzer(
         server_names=agent_config["code_planner"],
     )
 
-    code_aggregator_agent = ParallelLLM(
-        fan_in_agent=code_planner_agent,
-        fan_out_agents=[concept_analysis_agent, algorithm_analysis_agent],
-        llm_factory=get_preferred_llm_class(),
-    )
+    # Aggregator initialization depends on performance mode
+    code_aggregator_agent = None
+    if not perf_config.get("disable_parallel_execution", False):
+        code_aggregator_agent = ParallelLLM(
+            fan_in_agent=code_planner_agent,
+            fan_out_agents=[concept_analysis_agent, algorithm_analysis_agent],
+            llm_factory=get_preferred_llm_class(),
+        )
 
     base_max_tokens, _ = get_token_limits()
 
@@ -790,7 +818,7 @@ Based on this paper, generate a comprehensive code reproduction plan that includ
 2. All algorithms, formulas, and implementation details
 3. Detailed file structure and implementation roadmap
 
-You may use web search (brave_web_search) if you need clarification on algorithms, methods, or concepts.
+You may use web search (via your available search tools, e.g., tavily_search or brave_web_search) if you need clarification on algorithms, methods, or concepts.
 
 The goal is to create a reproduction plan detailed enough for independent implementation."""
     else:
@@ -805,6 +833,13 @@ Please locate and analyze the markdown (.md) file containing the research paper.
 
 The goal is to create a reproduction plan detailed enough for independent implementation."""
 
+    # Call LLM with performance-aware throttling
+    perf_config = get_performance_config()
+    throttle = get_throttle(
+        max_concurrency=perf_config["max_concurrency"],
+        delay=perf_config["rate_limit_delay_seconds"],
+    )
+
     max_retries = 3
     retry_count = 0
 
@@ -813,9 +848,45 @@ The goal is to create a reproduction plan detailed enough for independent implem
             print(
                 f"🚀 Attempting code analysis (attempt {retry_count + 1}/{max_retries})"
             )
-            result = await code_aggregator_agent.generate_str(
-                message=message, request_params=enhanced_params
-            )
+            
+            # Use ParallelLLM if configured, otherwise Sequential
+            if code_aggregator_agent:
+                # Parallel (intrinsic throttle depends on mcp-agent implementation,
+                # but we wrap the whole call anyway)
+                async with throttle:
+                    result = await code_aggregator_agent.generate_str(
+                        message=message, request_params=enhanced_params
+                    )
+            else:
+                # Manual sequential execution already happened or we handle it here?
+                print("⛓️  Executing analysis agents SEQUENTIALLY to respect RPM limits...")
+                
+                # We need the individual agents here
+                # (concept_analysis_agent, algorithm_analysis_agent, code_planner_agent)
+                # They are available in the outer scope of run_code_analyzer.
+                
+                # 1. Concept Analysis
+                print("🏃 Step 1: Concept Analysis...")
+                async with throttle:
+                    concept_res = await concept_analysis_agent.generate_str(
+                        message=message, request_params=enhanced_params
+                    )
+                
+                # 2. Algorithm Analysis
+                print("🏃 Step 2: Algorithm Analysis...")
+                async with throttle:
+                    algo_res = await algorithm_analysis_agent.generate_str(
+                        message=message, request_params=enhanced_params
+                    )
+                
+                # 3. Final Planning (Fan-in)
+                print("📝 Step 3: Final Integration Planning...")
+                fan_in_message = f"Integrated Analysis Results:\n\n1. CONCEPT ANALYSIS:\n{concept_res}\n\n2. ALGORITHM ANALYSIS:\n{algo_res}\n\nOriginal Request:\n{message}"
+                async with throttle:
+                    result = await code_planner_agent.generate_str(
+                        message=fan_in_message, request_params=enhanced_params
+                    )
+
 
             print(f"🔍 Code analysis result:\n{result}")
 
